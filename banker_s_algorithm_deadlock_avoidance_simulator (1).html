@@ -1,0 +1,1841 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Banker's Algorithm — Deadlock Avoidance Simulator</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              925: '#0b1120',
+              950: '#060a14',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom scrollbar for dark OS engineering aesthetic */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    /* Hide number input arrows for cleaner matrix inputs */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+
+    /* Subtle pulse for tentative rollback highlight */
+    @keyframes tentativePulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.45); }
+      50% { box-shadow: 0 0 0 6px rgba(244, 63, 94, 0.25); }
+    }
+    .animate-tentative {
+      animation: tentativePulse 0.7s ease-in-out infinite;
+    }
+
+    /* Flow node active animation */
+    @keyframes nodePop {
+      0% { transform: scale(0.92); opacity: 0.7; }
+      50% { transform: scale(1.06); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .node-active {
+      animation: nodePop 0.35s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen selection:bg-indigo-500/30 selection:text-indigo-200">
+
+  <!-- ==================== TOP NAVIGATION / HEADER ==================== -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand & Title -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/20 shrink-0">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2">
+            Banker's Algorithm Simulator
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">OS KERNEL LAB</span>
+          </h1>
+          <p class="text-xs text-slate-400">Dynamic Resource Allocation &amp; Deadlock Avoidance Engine</p>
+        </div>
+      </div>
+
+      <!-- Presets & Global Status -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center bg-slate-900 border border-slate-800 rounded-xl p-1 gap-1">
+          <button onclick="loadPreset('classic')" id="btn-preset-classic" class="preset-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition text-slate-300 hover:text-white hover:bg-slate-800">
+            Classic (5P, 3R)
+          </button>
+          <button onclick="loadPreset('unsafeDemo')" id="btn-preset-unsafe" class="preset-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition text-amber-300 hover:text-amber-200 hover:bg-amber-500/10">
+            Unsafe Trigger Demo
+          </button>
+          <button onclick="loadPreset('fourRes')" id="btn-preset-4r" class="preset-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition text-slate-300 hover:text-white hover:bg-slate-800">
+            4-Resource (6P, 4R)
+          </button>
+        </div>
+
+        <!-- Deadlock Avoidance Guarantee Badge -->
+        <div id="global-status-pill" class="flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold font-mono bg-emerald-500/10 border-emerald-500/30 text-emerald-300">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="global-status-text">SYSTEM SAFE</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== ROLLBACK / SYSTEM NOTIFICATION BANNER ==================== -->
+  <div id="simulation-banner-container" class="max-w-[1600px] mx-auto px-4 sm:px-6 pt-4 hidden">
+    <div id="simulation-banner" class="rounded-xl border px-4 py-3 flex items-center justify-between gap-3 text-sm font-medium transition-all">
+      <div class="flex items-center gap-3">
+        <span id="banner-icon" class="text-lg"></span>
+        <div>
+          <p id="banner-title" class="font-semibold"></p>
+          <p id="banner-desc" class="text-xs opacity-85 font-mono mt-0.5"></p>
+        </div>
+      </div>
+      <button onclick="hideBanner()" class="text-xs px-2 py-1 rounded-lg bg-black/20 hover:bg-black/40 transition">Dismiss</button>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN DASHBOARD GRID ==================== -->
+  <main class="max-w-[1600px] mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- ROW 1: RESOURCE TYPES & UTILIZATION + REQUEST HANDLING PANEL -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+
+      <!-- Resource Types Representation & Graphical Utilization (7 cols) -->
+      <section class="xl:col-span-7 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-sm font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+              1. Resource Types &amp; Availability Vector
+            </h2>
+            <p class="text-xs text-slate-400 mt-0.5">Edit Total Instances directly. Available = Total &minus; &Sigma;Allocation.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="removeResource()" id="btn-remove-res" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition disabled:opacity-40" title="Remove last resource type (min 2)">
+              &minus; Resource
+            </button>
+            <button onclick="addResource()" id="btn-add-res" class="px-2.5 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-xs font-medium text-indigo-300 border border-indigo-500/30 transition disabled:opacity-40" title="Add resource type (max 6)">
+              + Resource
+            </button>
+          </div>
+        </div>
+
+        <!-- Resource Cards Grid -->
+        <div id="resource-cards-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <!-- Dynamically populated by JS -->
+        </div>
+
+        <!-- Deadlock Avoidance Verification Strip -->
+        <div class="mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 text-slate-300">
+            <svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span><strong>Deadlock Avoidance Guard:</strong> Unsafe requests are simulated tentatively &amp; rolled back before commit.</span>
+          </div>
+          <div class="font-mono text-slate-400">
+            Available = <span id="available-vector-summary" class="text-emerald-300 font-semibold">[3, 3, 2]</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Resource Request Handling & Auto-Simulation (5 cols) -->
+      <section class="xl:col-span-5 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col justify-between">
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-sm font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+                2. Resource Request &amp; Rollback Engine
+              </h2>
+              <p class="text-xs text-slate-400 mt-0.5">Validates Request &le; Need, Request &le; Available, then runs Safety Check.</p>
+            </div>
+            <!-- One-click Unsafe Trigger button (visible in Unsafe Demo or anytime) -->
+            <button onclick="triggerUnsafeDemoRequest()" id="btn-test-unsafe" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-semibold transition flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/></svg>
+              Test Unsafe Request
+            </button>
+          </div>
+
+          <!-- Request Input Form -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 space-y-3">
+            <div class="flex flex-wrap items-end gap-3">
+              <div class="w-28 shrink-0">
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Process</label>
+                <select id="req-process-select" onchange="updateRequestHint()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-sm font-mono text-white focus:outline-none focus:border-indigo-500">
+                  <!-- Populated by JS -->
+                </select>
+              </div>
+              <div class="flex-1 min-w-[180px]">
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Request Vector</label>
+                <div id="req-vector-inputs" class="flex flex-wrap items-center gap-2">
+                  <!-- Populated by JS -->
+                </div>
+              </div>
+            </div>
+
+            <!-- Selected Process Need Hint -->
+            <div class="flex items-center justify-between text-xs text-slate-400 font-mono bg-slate-900/60 px-2.5 py-1.5 rounded-lg border border-slate-800/80">
+              <span>Selected Need: <strong id="req-need-hint" class="text-indigo-300">[0, 0, 0]</strong></span>
+              <button onclick="fillMaxSafeHint()" class="text-[11px] text-indigo-400 hover:text-indigo-300 underline">Fill Valid</button>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+              <button onclick="handleManualRequest()" id="btn-submit-req" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-lg shadow-indigo-600/20 transition flex items-center justify-center gap-1.5">
+                Submit Request
+              </button>
+              <button onclick="submitRandomRequest()" id="btn-random-req" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+                Random Request
+              </button>
+              <button onclick="toggleAutoSimulate()" id="btn-auto-sim" class="col-span-2 sm:col-span-1 px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+                <span id="auto-sim-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <span id="auto-sim-label">Auto-Sim</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 4-Step Request Validation Pipeline -->
+          <div class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2" id="request-pipeline">
+            <div id="pipe-step-1" class="rounded-lg border border-slate-800 bg-slate-950/60 p-2 text-center transition">
+              <div class="text-[10px] font-mono text-slate-400">STEP 1</div>
+              <div class="text-[11px] font-semibold text-slate-300 mt-0.5">Req &le; Need</div>
+            </div>
+            <div id="pipe-step-2" class="rounded-lg border border-slate-800 bg-slate-950/60 p-2 text-center transition">
+              <div class="text-[10px] font-mono text-slate-400">STEP 2</div>
+              <div class="text-[11px] font-semibold text-slate-300 mt-0.5">Req &le; Avail</div>
+            </div>
+            <div id="pipe-step-3" class="rounded-lg border border-slate-800 bg-slate-950/60 p-2 text-center transition">
+              <div class="text-[10px] font-mono text-slate-400">STEP 3</div>
+              <div class="text-[11px] font-semibold text-slate-300 mt-0.5">Tentative Alloc</div>
+            </div>
+            <div id="pipe-step-4" class="rounded-lg border border-slate-800 bg-slate-950/60 p-2 text-center transition">
+              <div class="text-[10px] font-mono text-slate-400">STEP 4</div>
+              <div class="text-[11px] font-semibold text-slate-300 mt-0.5">Safety Check</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Snapshot Rollback Bar -->
+        <div class="mt-3 pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
+          <span class="text-xs text-slate-400">
+            Saved Safe Snapshots: <strong id="snapshot-count" class="text-white font-mono">0</strong>
+          </span>
+          <button onclick="rollbackToPreviousSnapshot()" id="btn-rollback-history" disabled class="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-semibold transition disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"/></svg>
+            Rollback Previous Safe State
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <!-- ROW 2: ALLOCATION, MAXIMUM, AND NEED MATRICES -->
+    <section id="matrices-section" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl transition-all">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-sm font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+            3. Allocation, Maximum &amp; Need Matrices
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">Edit Allocation or Maximum inline. Need = Max &minus; Allocation. Invalid cells highlight in red.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="removeProcess()" id="btn-remove-proc" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition disabled:opacity-40">
+            &minus; Process
+          </button>
+          <button onclick="addProcess()" id="btn-add-proc" class="px-2.5 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-xs font-medium text-indigo-300 border border-indigo-500/30 transition disabled:opacity-40">
+            + Process
+          </button>
+          <button onclick="runAndDisplaySafetyCheck(true)" id="btn-run-safety" class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/20 transition flex items-center gap-1.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z"/></svg>
+            Run Safety Check
+          </button>
+        </div>
+      </div>
+
+      <!-- Validation Error Banner -->
+      <div id="validation-error-box" class="hidden mb-4 rounded-xl bg-rose-500/10 border border-rose-500/30 px-4 py-2.5 text-xs text-rose-300 flex items-center gap-2">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"/></svg>
+        <span id="validation-error-text"></span>
+      </div>
+
+      <!-- Responsive Matrix Table -->
+      <div class="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/60">
+        <table class="w-full text-left border-collapse">
+          <thead id="matrix-table-head">
+            <!-- Populated by JS -->
+          </thead>
+          <tbody id="matrix-table-body" class="divide-y divide-slate-800/70 text-sm font-mono">
+            <!-- Populated by JS -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ROW 3: SAFETY ALGORITHM VERDICT, FLOW DIAGRAM & TRACE TABLE -->
+    <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+            4. Safety Algorithm Execution &amp; Visual Sequence
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">Verifies existence of a safe sequence where every process satisfies Need[i] &le; Work.</p>
+        </div>
+        <button onclick="animateSafetySequence()" id="btn-animate-seq" class="px-3 py-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 text-xs font-semibold transition flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z"/></svg>
+          Animate Step-by-Step
+        </button>
+      </div>
+
+      <!-- Verdict Banner -->
+      <div id="safety-verdict-banner" class="rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3 bg-emerald-500/10 border-emerald-500/30">
+        <div class="flex items-center gap-3">
+          <div id="verdict-badge" class="px-3 py-1 rounded-lg font-mono text-xs font-bold bg-emerald-500 text-slate-950">SAFE STATE</div>
+          <div>
+            <p id="verdict-headline" class="text-sm font-semibold text-white">System is in a guaranteed safe state.</p>
+            <p id="verdict-subtext" class="text-xs text-slate-300 font-mono mt-0.5"></p>
+          </div>
+        </div>
+        <div id="verdict-meta" class="text-xs font-mono text-slate-400"></div>
+      </div>
+
+      <!-- Visual Safe Sequence Flow Diagram -->
+      <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-3">Visual Execution Sequence Flow</div>
+        <div id="safe-sequence-flow" class="flex flex-wrap items-center gap-2 min-h-[52px]">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- Step-by-Step Safety Trace Table -->
+      <div class="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/60">
+        <table class="w-full text-left border-collapse text-xs font-mono">
+          <thead>
+            <tr class="bg-slate-900/90 text-slate-400 border-b border-slate-800">
+              <th class="py-2.5 px-3 font-semibold">Step</th>
+              <th class="py-2.5 px-3 font-semibold">Process</th>
+              <th class="py-2.5 px-3 font-semibold">Work (Before)</th>
+              <th class="py-2.5 px-3 font-semibold">Need[i]</th>
+              <th class="py-2.5 px-3 font-semibold">Condition (Need &le; Work)</th>
+              <th class="py-2.5 px-3 font-semibold">Alloc Released</th>
+              <th class="py-2.5 px-3 font-semibold">Work (After)</th>
+            </tr>
+          </thead>
+          <tbody id="safety-trace-body" class="divide-y divide-slate-800/70">
+            <!-- Populated by JS -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ROW 4: PERFORMANCE ANALYTICS & EVENT LOG -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+
+      <!-- Performance Analysis Card (5 cols) -->
+      <section class="xl:col-span-5 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4">
+        <div>
+          <h2 class="text-sm font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+            5. Performance &amp; Complexity Analytics
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">Real-time execution telemetry &amp; theoretical $O(m \cdot n^2)$ bounds.</p>
+        </div>
+
+        <!-- KPI Grid -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+            <div class="text-[11px] text-slate-400">Safety Checks Run</div>
+            <div id="perf-total-checks" class="text-2xl font-bold font-mono text-white mt-0.5">0</div>
+            <div class="text-[11px] font-mono text-indigo-400 mt-1">
+              Last Iterations: <span id="perf-last-iters">0</span>
+            </div>
+          </div>
+
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+            <div class="text-[11px] text-slate-400">Request Acceptance</div>
+            <div id="perf-accept-rate" class="text-2xl font-bold font-mono text-emerald-400 mt-0.5">—</div>
+            <div class="text-[11px] font-mono text-slate-400 mt-1">
+              <span class="text-emerald-400" id="perf-granted">0</span> Granted &bull; <span class="text-rose-400" id="perf-denied">0</span> Denied
+            </div>
+          </div>
+
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+            <div class="text-[11px] text-slate-400">Execution Time (ms)</div>
+            <div id="perf-last-time" class="text-xl font-bold font-mono text-white mt-0.5">0.000 ms</div>
+            <div class="text-[11px] font-mono text-slate-400 mt-1">
+              Avg: <span id="perf-avg-time" class="text-indigo-300">0.000 ms</span>
+            </div>
+          </div>
+
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+            <div class="text-[11px] text-slate-400">Complexity Bound O(m&middot;n&sup2;)</div>
+            <div id="perf-complexity" class="text-xl font-bold font-mono text-amber-300 mt-0.5">75 ops</div>
+            <div id="perf-complexity-formula" class="text-[11px] font-mono text-slate-400 mt-1">m=3, n=5</div>
+          </div>
+        </div>
+
+        <!-- Mini SVG Bar Chart (Last 15 Safety Checks) -->
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+          <div class="flex items-center justify-between text-[11px] text-slate-400 mb-2">
+            <span class="font-semibold uppercase tracking-wider">Last 15 Safety Check Timings (ms)</span>
+            <span id="chart-max-label" class="font-mono text-slate-500">Max: 0.000ms</span>
+          </div>
+          <div class="w-full h-28">
+            <svg id="perf-svg-chart" class="w-full h-full overflow-visible" viewBox="0 0 360 100" preserveAspectRatio="none">
+              <!-- Populated by JS -->
+            </svg>
+          </div>
+        </div>
+      </section>
+
+      <!-- Timestamped Event Log Panel (7 cols) -->
+      <section class="xl:col-span-7 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <div>
+            <h2 class="text-sm font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+              6. Safe / Unsafe State Audit Log
+            </h2>
+            <p class="text-xs text-slate-400 mt-0.5">Chronological record of safety checks, granted allocations, rollbacks, and denials.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="exportLogCSV()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
+              Export CSV
+            </button>
+            <button onclick="clearEventLog()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 hover:text-rose-300 hover:border-rose-500/30 text-slate-300 border border-slate-700 text-xs font-medium transition">
+              Clear Log
+            </button>
+          </div>
+        </div>
+
+        <!-- Filter Pills -->
+        <div class="flex flex-wrap items-center gap-1.5 mb-3">
+          <button onclick="setLogFilter('ALL')" data-filter="ALL" class="log-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition">All</button>
+          <button onclick="setLogFilter('SAFE')" data-filter="SAFE" class="log-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">Safe / Granted</button>
+          <button onclick="setLogFilter('UNSAFE')" data-filter="UNSAFE" class="log-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">Unsafe / Rollback</button>
+          <button onclick="setLogFilter('INVALID')" data-filter="INVALID" class="log-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">Invalid / Denied</button>
+        </div>
+
+        <!-- Scrollable Log List -->
+        <div id="event-log-list" class="flex-1 min-h-[240px] max-h-[340px] overflow-y-auto space-y-2 pr-1 font-mono text-xs">
+          <!-- Populated by JS -->
+        </div>
+      </section>
+    </div>
+
+  </main>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 text-center text-xs text-slate-500 border-t border-slate-900 mt-4">
+    Dijkstra's Banker's Algorithm Simulator &bull; Real-Time Safety Verification, Rollback Simulation &amp; Complexity Telemetry
+  </footer>
+
+  <!-- ==================== JAVASCRIPT APPLICATION LOGIC ==================== -->
+  <script>
+    /**
+     * =========================================================================
+     * BANKER'S ALGORITHM FOR DEADLOCK AVOIDANCE — CORE ENGINE & UI CONTROLLER
+     * =========================================================================
+     */
+
+    const RESOURCE_LABELS = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+    // --- Core Application State ---
+    let state = {
+      numResources: 3,
+      numProcesses: 5,
+      total: [10, 5, 7],
+      allocation: [
+        [0, 1, 0],
+        [2, 0, 0],
+        [3, 0, 2],
+        [2, 1, 1],
+        [0, 0, 2]
+      ],
+      max: [
+        [7, 5, 3],
+        [3, 2, 2],
+        [9, 0, 2],
+        [2, 2, 2],
+        [4, 3, 3]
+      ],
+      activePreset: 'classic'
+    };
+
+    // --- Simulation & Telemetry State ---
+    let lastSafetyResult = null;
+    let historyStack = []; // Stores deep-copied safe states for manual rollback
+    let eventLog = [];     // Stores { id, time, category, process, request, outcome, details }
+    let currentLogFilter = 'ALL';
+    let isRollbackAnimating = false;
+    let autoSimInterval = null;
+    let stepAnimTimers = [];
+
+    let perfStats = {
+      totalChecks: 0,
+      requestsGranted: 0,
+      requestsDenied: 0,
+      lastTimeMs: 0,
+      totalTimeMs: 0,
+      lastIterations: 0,
+      recentTimings: [] // Array of { ms, safe } up to 15 items
+    };
+
+    // --- Preset Scenarios ---
+    const PRESETS = {
+      classic: {
+        name: 'Classic Textbook (5P, 3R)',
+        numResources: 3,
+        numProcesses: 5,
+        total: [10, 5, 7],
+        allocation: [
+          [0, 1, 0],
+          [2, 0, 0],
+          [3, 0, 2],
+          [2, 1, 1],
+          [0, 0, 2]
+        ],
+        max: [
+          [7, 5, 3],
+          [3, 2, 2],
+          [9, 0, 2],
+          [2, 2, 2],
+          [4, 3, 3]
+        ],
+        unsafeDemoReq: { proc: 4, vec: [3, 3, 0] }
+      },
+      unsafeDemo: {
+        // Silberschatz classic state after P1 is granted [1,0,2]: Avail = [2,3,0].
+        // Currently SAFE (P1 -> P3 -> P4 -> P0 -> P2), but P0 requesting [0,2,0] is UNSAFE!
+        name: 'Unsafe Trigger Demo (Silberschatz)',
+        numResources: 3,
+        numProcesses: 5,
+        total: [10, 5, 7],
+        allocation: [
+          [0, 1, 0],
+          [3, 0, 2],
+          [3, 0, 2],
+          [2, 1, 1],
+          [0, 0, 2]
+        ],
+        max: [
+          [7, 5, 3],
+          [3, 2, 2],
+          [9, 0, 2],
+          [2, 2, 2],
+          [4, 3, 3]
+        ],
+        unsafeDemoReq: { proc: 0, vec: [0, 2, 0] }
+      },
+      fourRes: {
+        name: '4-Resource System (6P, 4R)',
+        numResources: 4,
+        numProcesses: 6,
+        total: [12, 10, 14, 9],
+        allocation: [
+          [2, 1, 2, 1],
+          [1, 2, 1, 0],
+          [3, 1, 3, 2],
+          [1, 1, 2, 1],
+          [2, 0, 1, 2],
+          [0, 2, 1, 1]
+        ],
+        max: [
+          [5, 3, 5, 3],
+          [4, 4, 3, 2],
+          [7, 4, 6, 4],
+          [3, 3, 5, 3],
+          [6, 3, 4, 5],
+          [4, 5, 4, 3]
+        ],
+        unsafeDemoReq: { proc: 2, vec: [3, 3, 3, 2] }
+      }
+    };
+
+    // =========================================================================
+    // MATHEMATICAL HELPERS & VALIDATION
+    // =========================================================================
+
+    function deepCopyState(s) {
+      return {
+        numResources: s.numResources,
+        numProcesses: s.numProcesses,
+        total: [...s.total],
+        allocation: s.allocation.map(row => [...row]),
+        max: s.max.map(row => [...row]),
+        activePreset: s.activePreset
+      };
+    }
+
+    /** Compute Total Allocated vector for each resource j */
+    function computeTotalAllocated(s = state) {
+      const allocSum = new Array(s.numResources).fill(0);
+      for (let i = 0; i < s.numProcesses; i++) {
+        for (let j = 0; j < s.numResources; j++) {
+          allocSum[j] += s.allocation[i][j];
+        }
+      }
+      return allocSum;
+    }
+
+    /** Compute Available vector: Available[j] = Total[j] - sum(Allocation[i][j]) */
+    function computeAvailable(s = state) {
+      const allocSum = computeTotalAllocated(s);
+      return s.total.map((tot, j) => tot - allocSum[j]);
+    }
+
+    /** Compute Need matrix: Need[i][j] = Max[i][j] - Allocation[i][j] */
+    function computeNeed(s = state) {
+      return s.max.map((row, i) => row.map((val, j) => val - s.allocation[i][j]));
+    }
+
+    /** Validate current matrices for mathematical consistency */
+    function validateState(s = state) {
+      const errors = [];
+      const invalidCells = new Set(); // "alloc-i-j", "max-i-j", "total-j"
+      const allocSum = computeTotalAllocated(s);
+
+      for (let j = 0; j < s.numResources; j++) {
+        if (s.total[j] < 0) {
+          errors.push(`Total instances for ${RESOURCE_LABELS[j]} cannot be negative.`);
+          invalidCells.add(`total-${j}`);
+        }
+        if (allocSum[j] > s.total[j]) {
+          errors.push(`Resource ${RESOURCE_LABELS[j]} over-allocated: ΣAlloc (${allocSum[j]}) > Total (${s.total[j]}).`);
+          invalidCells.add(`total-${j}`);
+        }
+      }
+
+      for (let i = 0; i < s.numProcesses; i++) {
+        for (let j = 0; j < s.numResources; j++) {
+          if (s.allocation[i][j] < 0 || s.max[i][j] < 0) {
+            errors.push(`P${i} resource ${RESOURCE_LABELS[j]} cannot be negative.`);
+            invalidCells.add(`alloc-${i}-${j}`);
+          }
+          if (s.allocation[i][j] > s.max[i][j]) {
+            errors.push(`P${i} has Allocation[${RESOURCE_LABELS[j]}]=${s.allocation[i][j]} > Max[${RESOURCE_LABELS[j]}]=${s.max[i][j]}.`);
+            invalidCells.add(`alloc-${i}-${j}`);
+            invalidCells.add(`max-${i}-${j}`);
+          }
+          if (s.max[i][j] > s.total[j]) {
+            errors.push(`P${i} Max[${RESOURCE_LABELS[j]}]=${s.max[i][j]} exceeds Total instances (${s.total[j]}).`);
+            invalidCells.add(`max-${i}-${j}`);
+          }
+        }
+      }
+
+      return { isValid: errors.length === 0, errors, invalidCells };
+    }
+
+    function formatVec(vec) {
+      return `[${vec.join(', ')}]`;
+    }
+
+    function getTimestamp() {
+      const now = new Date();
+      return now.toTimeString().split(' ')[0];
+    }
+
+    // =========================================================================
+    // BANKER'S SAFETY ALGORITHM (EXACT DIJKSTRA IMPLEMENTATION)
+    // =========================================================================
+
+    function runSafetyAlgorithm(s = state) {
+      const t0 = performance.now();
+      const n = s.numProcesses;
+      const m = s.numResources;
+      const available = computeAvailable(s);
+      const need = computeNeed(s);
+
+      const work = [...available];
+      const finish = new Array(n).fill(false);
+      const safeSequence = [];
+      const trace = [];
+      let iterations = 0;
+      let progress = true;
+
+      while (progress && safeSequence.length < n) {
+        progress = false;
+        for (let i = 0; i < n; i++) {
+          if (!finish[i]) {
+            iterations++;
+            let canRun = true;
+            for (let j = 0; j < m; j++) {
+              if (need[i][j] > work[j]) {
+                canRun = false;
+                break;
+              }
+            }
+            if (canRun) {
+              const workBefore = [...work];
+              for (let j = 0; j < m; j++) {
+                work[j] += s.allocation[i][j];
+              }
+              const workAfter = [...work];
+              finish[i] = true;
+              safeSequence.push(i);
+              trace.push({
+                step: safeSequence.length,
+                process: i,
+                workBefore,
+                need: [...need[i]],
+                allocation: [...s.allocation[i]],
+                workAfter
+              });
+              progress = true;
+            }
+          }
+        }
+      }
+
+      const t1 = performance.now();
+      const elapsedMs = Math.max(t1 - t0, 0.001);
+      const isSafe = safeSequence.length === n;
+      const stuckProcesses = [];
+      for (let i = 0; i < n; i++) {
+        if (!finish[i]) stuckProcesses.push(i);
+      }
+
+      // Record performance telemetry
+      perfStats.totalChecks++;
+      perfStats.lastTimeMs = elapsedMs;
+      perfStats.totalTimeMs += elapsedMs;
+      perfStats.lastIterations = iterations;
+      perfStats.recentTimings.push({ ms: elapsedMs, safe: isSafe });
+      if (perfStats.recentTimings.length > 15) perfStats.recentTimings.shift();
+
+      return {
+        isSafe,
+        safeSequence,
+        stuckProcesses,
+        trace,
+        iterations,
+        elapsedMs,
+        initialAvailable: available
+      };
+    }
+
+    // =========================================================================
+    // REQUEST HANDLING LOGIC & 2-PHASE ROLLBACK SIMULATION
+    // =========================================================================
+
+    function setPipelineStep(stepNum, status) {
+      // status: 'idle' | 'pass' | 'fail' | 'active'
+      const el = document.getElementById(`pipe-step-${stepNum}`);
+      if (!el) return;
+      el.className = 'rounded-lg border p-2 text-center transition ';
+      if (status === 'pass') {
+        el.className += 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300';
+      } else if (status === 'fail') {
+        el.className += 'border-rose-500/50 bg-rose-500/15 text-rose-300';
+      } else if (status === 'active') {
+        el.className += 'border-amber-500/60 bg-amber-500/20 text-amber-300 animate-pulse';
+      } else {
+        el.className += 'border-slate-800 bg-slate-950/60 text-slate-400';
+      }
+    }
+
+    function resetPipeline() {
+      for (let i = 1; i <= 4; i++) setPipelineStep(i, 'idle');
+    }
+
+    function processResourceRequest(procIndex, reqVec, sourceLabel = 'Manual') {
+      if (isRollbackAnimating) return;
+
+      const validation = validateState();
+      if (!validation.isValid) {
+        showBanner('error', 'Invalid System Matrices', 'Fix matrix validation errors before submitting a resource request.');
+        return;
+      }
+
+      // Ensure non-negative integer request and at least one positive value
+      const sumReq = reqVec.reduce((a, b) => a + b, 0);
+      if (reqVec.some(v => v < 0 || Number.isNaN(v)) || sumReq === 0) {
+        resetPipeline();
+        showBanner('warn', 'Invalid Request Vector', 'Request vector must contain non-negative integers with at least one unit > 0.');
+        return;
+      }
+
+      resetPipeline();
+      const need = computeNeed();
+      const available = computeAvailable();
+
+      // STEP 1: Check Request <= Need[procIndex]
+      const exceedsNeed = reqVec.some((val, j) => val > need[procIndex][j]);
+      if (exceedsNeed) {
+        setPipelineStep(1, 'fail');
+        perfStats.requestsDenied++;
+        const reason = `Request ${formatVec(reqVec)} exceeds Need[P${procIndex}] ${formatVec(need[procIndex])}`;
+        addLogEntry('INVALID', `P${procIndex}`, reqVec, 'DENIED (Exceeds Need)', reason);
+        showBanner('error', `Step 1 Failed — Exceeds Maximum Claim (P${procIndex})`, reason);
+        renderPerformance();
+        return;
+      }
+      setPipelineStep(1, 'pass');
+
+      // STEP 2: Check Request <= Available
+      const exceedsAvail = reqVec.some((val, j) => val > available[j]);
+      if (exceedsAvail) {
+        setPipelineStep(2, 'fail');
+        perfStats.requestsDenied++;
+        const reason = `Request ${formatVec(reqVec)} exceeds Available ${formatVec(available)} — P${procIndex} must wait`;
+        addLogEntry('INVALID', `P${procIndex}`, reqVec, 'WAIT (Insufficient Avail)', reason);
+        showBanner('warn', `Step 2 Failed — Insufficient Available Resources (P${procIndex})`, reason);
+        renderPerformance();
+        return;
+      }
+      setPipelineStep(2, 'pass');
+
+      // STEP 3: Save Snapshot & Apply Tentative Allocation
+      const previousSafeSnapshot = deepCopyState(state);
+      const tentativeState = deepCopyState(state);
+      for (let j = 0; j < state.numResources; j++) {
+        tentativeState.allocation[procIndex][j] += reqVec[j];
+      }
+
+      setPipelineStep(3, 'active');
+
+      // STEP 4: Run Safety Algorithm on Tentative State
+      const safetyResult = runSafetyAlgorithm(tentativeState);
+
+      if (safetyResult.isSafe) {
+        // SAFE -> Commit Allocation!
+        setPipelineStep(3, 'pass');
+        setPipelineStep(4, 'pass');
+
+        historyStack.push(previousSafeSnapshot);
+        if (historyStack.length > 25) historyStack.shift();
+
+        state = tentativeState;
+        lastSafetyResult = safetyResult;
+        perfStats.requestsGranted++;
+
+        const seqStr = safetyResult.safeSequence.map(p => `P${p}`).join(' → ');
+        addLogEntry('SAFE', `P${procIndex}`, reqVec, `GRANTED (${sourceLabel})`, `Safe Sequence: ${seqStr}`);
+        showBanner('success', `Request GRANTED for P${procIndex} ${formatVec(reqVec)}`, `System remains SAFE. Verified Sequence: ${seqStr}`);
+        renderAll();
+      } else {
+        // UNSAFE -> Trigger 2-Phase Visual Rollback Simulation!
+        triggerRollbackSimulation(previousSafeSnapshot, tentativeState, procIndex, reqVec, safetyResult, sourceLabel);
+      }
+    }
+
+    /**
+     * 2-Phase Rollback Simulation:
+     * Phase 1: Temporarily display tentative state highlighted in amber/rose.
+     * Phase 2: Restore exact previous safe state & verify deadlock avoided.
+     */
+    function triggerRollbackSimulation(prevSnapshot, tentativeState, procIndex, reqVec, unsafeResult, sourceLabel) {
+      isRollbackAnimating = true;
+      perfStats.requestsDenied++;
+
+      // Phase 1: Display Tentative (Unsafe) State
+      state = tentativeState;
+      lastSafetyResult = unsafeResult;
+      setPipelineStep(3, 'active');
+      setPipelineStep(4, 'fail');
+
+      const stuckStr = unsafeResult.stuckProcesses.map(p => `P${p}`).join(', ');
+      showBanner(
+        'tentative',
+        `PHASE 1: Tentative Allocation for P${procIndex} ${formatVec(reqVec)} → UNSAFE STATE DETECTED!`,
+        `Safety Check FAILED (Stuck: ${stuckStr}). Initiating automatic rollback to previous safe state...`
+      );
+
+      const matrixSection = document.getElementById('matrices-section');
+      matrixSection.classList.add('border-amber-500/80', 'animate-tentative');
+      renderAll();
+
+      // Phase 2: Rollback after 1.2s
+      setTimeout(() => {
+        state = prevSnapshot;
+        lastSafetyResult = runSafetyAlgorithm(state);
+        matrixSection.classList.remove('border-amber-500/80', 'animate-tentative');
+
+        setPipelineStep(3, 'fail');
+        setPipelineStep(4, 'fail');
+
+        const seqStr = lastSafetyResult.safeSequence.map(p => `P${p}`).join(' → ');
+        addLogEntry(
+          'UNSAFE',
+          `P${procIndex}`,
+          reqVec,
+          `ROLLED BACK (${sourceLabel})`,
+          `Tentative state unsafe (Stuck: ${stuckStr}). Restored safe state.`
+        );
+        showBanner(
+          'error',
+          `PHASE 2: ROLLBACK COMPLETE — Request Denied for P${procIndex} ${formatVec(reqVec)}`,
+          `Deadlock avoided! Exact previous safe state restored (Safe Seq: ${seqStr}).`
+        );
+
+        isRollbackAnimating = false;
+        renderAll();
+      }, 1250);
+    }
+
+    function rollbackToPreviousSnapshot() {
+      if (isRollbackAnimating || historyStack.length === 0) return;
+      stopAutoSimulate();
+      state = historyStack.pop();
+      resetPipeline();
+      lastSafetyResult = runSafetyAlgorithm(state);
+      addLogEntry('SAFE', 'SYSTEM', [], 'MANUAL ROLLBACK', `Restored previous snapshot (${historyStack.length} remaining).`);
+      showBanner('info', 'Rolled Back to Previous Safe Snapshot', `System state restored. Remaining history snapshots: ${historyStack.length}.`);
+      renderAll();
+    }
+
+    // =========================================================================
+    // RANDOMIZED REQUESTS & AUTO-SIMULATION
+    // =========================================================================
+
+    function submitRandomRequest() {
+      if (isRollbackAnimating) return;
+      const validation = validateState();
+      if (!validation.isValid) {
+        stopAutoSimulate();
+        showBanner('error', 'Cannot Simulate', 'Fix matrix validation errors first.');
+        return;
+      }
+
+      const need = computeNeed();
+      const avail = computeAvailable();
+
+      // Find processes that still have non-zero Need
+      const activeProcs = [];
+      for (let i = 0; i < state.numProcesses; i++) {
+        if (need[i].some(v => v > 0)) activeProcs.push(i);
+      }
+
+      if (activeProcs.length === 0) {
+        stopAutoSimulate();
+        showBanner('info', 'All Processes Satisfied', 'Every process has Need = [0, ...]. Reset a preset to continue simulating.');
+        return;
+      }
+
+      // Pick a random active process
+      const proc = activeProcs[Math.floor(Math.random() * activeProcs.length)];
+
+      // 30% chance to generate an aggressive request (up to min(Need, Avail)) to provoke unsafe detections
+      const aggressive = Math.random() < 0.35;
+      const reqVec = new Array(state.numResources).fill(0);
+
+      for (let j = 0; j < state.numResources; j++) {
+        const cap = Math.min(need[proc][j], avail[j]);
+        if (cap > 0) {
+          reqVec[j] = aggressive
+            ? cap
+            : Math.floor(Math.random() * (cap + 1));
+        }
+      }
+
+      // Ensure at least 1 unit is requested if possible
+      if (reqVec.every(v => v === 0)) {
+        const validIndices = [];
+        for (let j = 0; j < state.numResources; j++) {
+          if (need[proc][j] > 0 && avail[j] > 0) validIndices.push(j);
+        }
+        if (validIndices.length > 0) {
+          const chosenJ = validIndices[Math.floor(Math.random() * validIndices.length)];
+          reqVec[chosenJ] = 1;
+        } else {
+          // If chosen process cannot even request 1 unit within Avail, pick 1 from its Need to demonstrate Step 2 Wait
+          const needIdx = need[proc].findIndex(v => v > 0);
+          reqVec[needIdx] = 1;
+        }
+      }
+
+      // Reflect in UI inputs
+      document.getElementById('req-process-select').value = proc;
+      updateRequestHint();
+      reqVec.forEach((v, j) => {
+        const inp = document.getElementById(`req-val-${j}`);
+        if (inp) inp.value = v;
+      });
+
+      processResourceRequest(proc, reqVec, 'Random');
+    }
+
+    function toggleAutoSimulate() {
+      if (autoSimInterval) {
+        stopAutoSimulate();
+      } else {
+        const btn = document.getElementById('btn-auto-sim');
+        const label = document.getElementById('auto-sim-label');
+        const dot = document.getElementById('auto-sim-dot');
+        btn.className = 'col-span-2 sm:col-span-1 px-3 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 text-xs font-semibold transition flex items-center justify-center gap-1.5';
+        label.textContent = 'Stop Sim';
+        dot.className = 'w-2 h-2 rounded-full bg-rose-400 animate-ping';
+
+        submitRandomRequest();
+        autoSimInterval = setInterval(() => {
+          if (!isRollbackAnimating) submitRandomRequest();
+        }, 1600);
+      }
+    }
+
+    function stopAutoSimulate() {
+      if (autoSimInterval) {
+        clearInterval(autoSimInterval);
+        autoSimInterval = null;
+      }
+      const btn = document.getElementById('btn-auto-sim');
+      const label = document.getElementById('auto-sim-label');
+      const dot = document.getElementById('auto-sim-dot');
+      if (btn) {
+        btn.className = 'col-span-2 sm:col-span-1 px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-semibold transition flex items-center justify-center gap-1.5';
+        label.textContent = 'Auto-Sim';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+      }
+    }
+
+    // =========================================================================
+    // INTERACTIVE MATRIX & RESOURCE CONTROLS
+    // =========================================================================
+
+    function loadPreset(presetKey) {
+      stopAutoSimulate();
+      if (isRollbackAnimating) return;
+
+      const p = PRESETS[presetKey];
+      state = {
+        numResources: p.numResources,
+        numProcesses: p.numProcesses,
+        total: [...p.total],
+        allocation: p.allocation.map(r => [...r]),
+        max: p.max.map(r => [...r]),
+        activePreset: presetKey
+      };
+      historyStack = [];
+      resetPipeline();
+      lastSafetyResult = runSafetyAlgorithm(state);
+
+      addLogEntry('SAFE', 'PRESET', [], `LOADED: ${p.name}`, `Initial Safety Check: ${lastSafetyResult.isSafe ? 'SAFE' : 'UNSAFE'}`);
+      showBanner('info', `Loaded Preset: ${p.name}`, presetKey === 'unsafeDemo'
+        ? 'Click "Test Unsafe Request" to watch P0 request [0, 2, 0] trigger a live Unsafe Detection & Rollback!'
+        : `Matrices initialized (${p.numProcesses} Processes, ${p.numResources} Resources).`);
+
+      renderAll();
+
+      // Pre-fill demo request if Unsafe Trigger Demo
+      if (presetKey === 'unsafeDemo') {
+        document.getElementById('req-process-select').value = p.unsafeDemoReq.proc;
+        updateRequestHint();
+        p.unsafeDemoReq.vec.forEach((v, j) => {
+          const inp = document.getElementById(`req-val-${j}`);
+          if (inp) inp.value = v;
+        });
+      }
+    }
+
+    function triggerUnsafeDemoRequest() {
+      stopAutoSimulate();
+      if (isRollbackAnimating) return;
+
+      // Use current preset's curated unsafe request if valid; otherwise switch to unsafeDemo preset and run it
+      const preset = PRESETS[state.activePreset] || PRESETS.unsafeDemo;
+      const demo = preset.unsafeDemoReq;
+
+      if (state.numProcesses > demo.proc && state.numResources === demo.vec.length) {
+        const need = computeNeed();
+        const avail = computeAvailable();
+        const fits = demo.vec.every((v, j) => v <= need[demo.proc][j] && v <= avail[j]);
+        if (fits) {
+          document.getElementById('req-process-select').value = demo.proc;
+          updateRequestHint();
+          demo.vec.forEach((v, j) => {
+            const inp = document.getElementById(`req-val-${j}`);
+            if (inp) inp.value = v;
+          });
+          processResourceRequest(demo.proc, [...demo.vec], 'Unsafe Demo');
+          return;
+        }
+      }
+
+      // Fallback: load unsafeDemo preset and immediately submit P0 -> [0, 2, 0]
+      loadPreset('unsafeDemo');
+      const u = PRESETS.unsafeDemo.unsafeDemoReq;
+      processResourceRequest(u.proc, [...u.vec], 'Unsafe Demo');
+    }
+
+    function addResource() {
+      if (state.numResources >= 6 || isRollbackAnimating) return;
+      stopAutoSimulate();
+      state.numResources++;
+      state.total.push(8);
+      for (let i = 0; i < state.numProcesses; i++) {
+        state.allocation[i].push(0);
+        state.max[i].push(2);
+      }
+      resetPipeline();
+      lastSafetyResult = validateState().isValid ? runSafetyAlgorithm(state) : null;
+      renderAll();
+    }
+
+    function removeResource() {
+      if (state.numResources <= 2 || isRollbackAnimating) return;
+      stopAutoSimulate();
+      state.numResources--;
+      state.total.pop();
+      for (let i = 0; i < state.numProcesses; i++) {
+        state.allocation[i].pop();
+        state.max[i].pop();
+      }
+      resetPipeline();
+      lastSafetyResult = validateState().isValid ? runSafetyAlgorithm(state) : null;
+      renderAll();
+    }
+
+    function addProcess() {
+      if (state.numProcesses >= 12 || isRollbackAnimating) return;
+      stopAutoSimulate();
+      state.numProcesses++;
+      state.allocation.push(new Array(state.numResources).fill(0));
+      state.max.push(state.total.map(t => Math.min(2, t)));
+      resetPipeline();
+      lastSafetyResult = validateState().isValid ? runSafetyAlgorithm(state) : null;
+      renderAll();
+    }
+
+    function removeProcess() {
+      if (state.numProcesses <= 1 || isRollbackAnimating) return;
+      stopAutoSimulate();
+      state.numProcesses--;
+      state.allocation.pop();
+      state.max.pop();
+      resetPipeline();
+      lastSafetyResult = validateState().isValid ? runSafetyAlgorithm(state) : null;
+      renderAll();
+    }
+
+    function onTotalChange(j, rawVal) {
+      const val = parseInt(rawVal, 10);
+      state.total[j] = Number.isNaN(val) ? 0 : Math.max(0, val);
+      resetPipeline();
+      const v = validateState();
+      lastSafetyResult = v.isValid ? runSafetyAlgorithm(state) : null;
+      renderAll(false); // preserve focus cleanly
+    }
+
+    function onMatrixChange(type, i, j, rawVal) {
+      const val = parseInt(rawVal, 10);
+      const cleanVal = Number.isNaN(val) ? 0 : Math.max(0, val);
+      if (type === 'alloc') state.allocation[i][j] = cleanVal;
+      else state.max[i][j] = cleanVal;
+      resetPipeline();
+      const v = validateState();
+      lastSafetyResult = v.isValid ? runSafetyAlgorithm(state) : null;
+      renderAll(false);
+    }
+
+    function handleManualRequest() {
+      const proc = parseInt(document.getElementById('req-process-select').value, 10);
+      const reqVec = [];
+      for (let j = 0; j < state.numResources; j++) {
+        const val = parseInt(document.getElementById(`req-val-${j}`).value, 10);
+        reqVec.push(Number.isNaN(val) ? 0 : val);
+      }
+      processResourceRequest(proc, reqVec, 'Manual');
+    }
+
+    function fillMaxSafeHint() {
+      const proc = parseInt(document.getElementById('req-process-select').value, 10);
+      const need = computeNeed()[proc];
+      const avail = computeAvailable();
+      for (let j = 0; j < state.numResources; j++) {
+        const inp = document.getElementById(`req-val-${j}`);
+        if (inp) inp.value = Math.min(need[j], Math.max(0, avail[j]));
+      }
+    }
+
+    function runAndDisplaySafetyCheck(logIt = false) {
+      const v = validateState();
+      if (!v.isValid) {
+        showBanner('error', 'Matrix Validation Failed', v.errors[0]);
+        renderSafetySection();
+        return;
+      }
+      lastSafetyResult = runSafetyAlgorithm(state);
+      if (logIt) {
+        if (lastSafetyResult.isSafe) {
+          const seq = lastSafetyResult.safeSequence.map(p => `P${p}`).join(' → ');
+          addLogEntry('SAFE', 'CHECK', [], 'SAFE STATE', `Sequence: ${seq} (${lastSafetyResult.elapsedMs.toFixed(3)} ms)`);
+        } else {
+          const stuck = lastSafetyResult.stuckProcesses.map(p => `P${p}`).join(', ');
+          addLogEntry('UNSAFE', 'CHECK', [], 'UNSAFE STATE', `Stuck processes: ${stuck}`);
+        }
+      }
+      renderSafetySection();
+      renderPerformance();
+      renderGlobalStatus();
+      renderEventLog();
+    }
+
+    // =========================================================================
+    // STEP-BY-STEP VISUAL ANIMATION FOR SAFE SEQUENCE
+    // =========================================================================
+
+    function clearStepTimers() {
+      stepAnimTimers.forEach(t => clearTimeout(t));
+      stepAnimTimers = [];
+    }
+
+    function animateSafetySequence() {
+      clearStepTimers();
+      if (!lastSafetyResult || lastSafetyResult.trace.length === 0) return;
+
+      const nodes = document.querySelectorAll('.seq-flow-node');
+      const rows = document.querySelectorAll('.trace-row');
+
+      // Dim all first
+      nodes.forEach(n => n.classList.add('opacity-30', 'scale-95'));
+      rows.forEach(r => r.classList.remove('bg-indigo-500/20'));
+
+      lastSafetyResult.trace.forEach((step, idx) => {
+        const timer = setTimeout(() => {
+          if (nodes[idx]) {
+            nodes[idx].classList.remove('opacity-30', 'scale-95');
+            nodes[idx].classList.add('node-active', 'ring-2', 'ring-emerald-400');
+          }
+          rows.forEach(r => r.classList.remove('bg-indigo-500/20'));
+          if (rows[idx]) {
+            rows[idx].classList.add('bg-indigo-500/20');
+          }
+        }, idx * 450);
+        stepAnimTimers.push(timer);
+      });
+
+      // Clear ring after completion
+      const endTimer = setTimeout(() => {
+        nodes.forEach(n => n.classList.remove('ring-2', 'ring-emerald-400'));
+        rows.forEach(r => r.classList.remove('bg-indigo-500/20'));
+      }, lastSafetyResult.trace.length * 450 + 700);
+      stepAnimTimers.push(endTimer);
+    }
+
+    // =========================================================================
+    // EVENT LOGGING & CSV EXPORT
+    // =========================================================================
+
+    function addLogEntry(category, process, reqVec, outcome, details) {
+      eventLog.unshift({
+        id: Date.now() + Math.random(),
+        time: getTimestamp(),
+        category, // 'SAFE' | 'UNSAFE' | 'INVALID'
+        process,
+        request: reqVec.length ? formatVec(reqVec) : '—',
+        outcome,
+        details
+      });
+      if (eventLog.length > 100) eventLog.pop();
+      renderEventLog();
+    }
+
+    function setLogFilter(filter) {
+      currentLogFilter = filter;
+      document.querySelectorAll('.log-filter-btn').forEach(btn => {
+        if (btn.dataset.filter === filter) {
+          btn.className = 'log-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition';
+        } else {
+          btn.className = 'log-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 transition';
+        }
+      });
+      renderEventLog();
+    }
+
+    function clearEventLog() {
+      eventLog = [];
+      renderEventLog();
+    }
+
+    function exportLogCSV() {
+      if (eventLog.length === 0) {
+        showBanner('warn', 'Nothing to Export', 'The audit log is currently empty.');
+        return;
+      }
+      const headers = ['Timestamp', 'Category', 'Process', 'Request Vector', 'Outcome', 'Details'];
+      const rows = eventLog.map(e => [
+        e.time,
+        e.category,
+        e.process,
+        `"${e.request}"`,
+        `"${e.outcome}"`,
+        `"${e.details.replace(/"/g, '""')}"`
+      ].join(','));
+
+      const csvContent = [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `bankers_algorithm_log_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // =========================================================================
+    // BANNER NOTIFICATIONS (NO alert() OR confirm())
+    // =========================================================================
+
+    function showBanner(type, title, desc) {
+      const container = document.getElementById('simulation-banner-container');
+      const banner = document.getElementById('simulation-banner');
+      const iconEl = document.getElementById('banner-icon');
+      const titleEl = document.getElementById('banner-title');
+      const descEl = document.getElementById('banner-desc');
+
+      const styles = {
+        success: { cls: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200', icon: '✅' },
+        error: { cls: 'bg-rose-500/15 border-rose-500/40 text-rose-200', icon: '🛑' },
+        warn: { cls: 'bg-amber-500/15 border-amber-500/40 text-amber-200', icon: '⚠️' },
+        tentative: { cls: 'bg-amber-500/20 border-rose-500/60 text-amber-100 animate-pulse', icon: '🔄' },
+        info: { cls: 'bg-indigo-500/15 border-indigo-500/40 text-indigo-200', icon: 'ℹ️' }
+      };
+
+      const cfg = styles[type] || styles.info;
+      banner.className = `rounded-xl border px-4 py-3 flex items-center justify-between gap-3 text-sm font-medium transition-all ${cfg.cls}`;
+      iconEl.textContent = cfg.icon;
+      titleEl.textContent = title;
+      descEl.textContent = desc;
+      container.classList.remove('hidden');
+    }
+
+    function hideBanner() {
+      document.getElementById('simulation-banner-container').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // RENDERING FUNCTIONS
+    // =========================================================================
+
+    function renderAll(rebuildInputs = true) {
+      renderResourceCards(rebuildInputs);
+      renderMatrices(rebuildInputs);
+      renderRequestForm(rebuildInputs);
+      renderSafetySection();
+      renderPerformance();
+      renderEventLog();
+      renderGlobalStatus();
+      updateButtonStates();
+    }
+
+    function updateButtonStates() {
+      document.getElementById('btn-add-res').disabled = state.numResources >= 6;
+      document.getElementById('btn-remove-res').disabled = state.numResources <= 2;
+      document.getElementById('btn-add-proc').disabled = state.numProcesses >= 12;
+      document.getElementById('btn-remove-proc').disabled = state.numProcesses <= 1;
+      document.getElementById('snapshot-count').textContent = historyStack.length;
+      document.getElementById('btn-rollback-history').disabled = historyStack.length === 0 || isRollbackAnimating;
+
+      // Highlight active preset
+      document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('bg-slate-800', 'text-white', 'ring-1', 'ring-indigo-500/50'));
+      const map = { classic: 'btn-preset-classic', unsafeDemo: 'btn-preset-unsafe', fourRes: 'btn-preset-4r' };
+      const activeBtn = document.getElementById(map[state.activePreset]);
+      if (activeBtn) activeBtn.classList.add('bg-slate-800', 'text-white', 'ring-1', 'ring-indigo-500/50');
+    }
+
+    function renderGlobalStatus() {
+      const pill = document.getElementById('global-status-pill');
+      const txt = document.getElementById('global-status-text');
+      const v = validateState();
+
+      if (!v.isValid) {
+        pill.className = 'flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold font-mono bg-rose-500/15 border-rose-500/40 text-rose-300';
+        pill.firstElementChild.className = 'w-2 h-2 rounded-full bg-rose-400';
+        txt.textContent = 'INVALID MATRIX';
+      } else if (isRollbackAnimating) {
+        pill.className = 'flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold font-mono bg-amber-500/15 border-amber-500/40 text-amber-300';
+        pill.firstElementChild.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
+        txt.textContent = 'ROLLING BACK...';
+      } else if (lastSafetyResult && lastSafetyResult.isSafe) {
+        pill.className = 'flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold font-mono bg-emerald-500/10 border-emerald-500/30 text-emerald-300';
+        pill.firstElementChild.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+        txt.textContent = 'SYSTEM SAFE';
+      } else {
+        pill.className = 'flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold font-mono bg-rose-500/15 border-rose-500/40 text-rose-300';
+        pill.firstElementChild.className = 'w-2 h-2 rounded-full bg-rose-400 animate-pulse';
+        txt.textContent = 'UNSAFE STATE';
+      }
+    }
+
+    /** 1. Render Resource Cards + Utilization Bars */
+    function renderResourceCards(rebuild = true) {
+      const grid = document.getElementById('resource-cards-grid');
+      const allocSum = computeTotalAllocated();
+      const avail = computeAvailable();
+      document.getElementById('available-vector-summary').textContent = formatVec(avail);
+
+      if (!rebuild && grid.children.length === state.numResources) {
+        // Update dynamic values without destroying focused Total inputs
+        for (let j = 0; j < state.numResources; j++) {
+          const tot = state.total[j];
+          const used = allocSum[j];
+          const av = avail[j];
+          const pct = tot > 0 ? Math.min(100, Math.round((used / tot) * 100)) : 0;
+          const over = av < 0;
+
+          document.getElementById(`res-alloc-${j}`).textContent = used;
+          const avEl = document.getElementById(`res-avail-${j}`);
+          avEl.textContent = av;
+          avEl.className = `font-mono font-bold ${over ? 'text-rose-400' : 'text-emerald-400'}`;
+
+          document.getElementById(`res-pct-${j}`).textContent = `${pct}%`;
+          const bar = document.getElementById(`res-bar-${j}`);
+          bar.style.width = `${pct}%`;
+          bar.className = `h-full rounded-full transition-all duration-300 ${over ? 'bg-rose-500' : pct > 80 ? 'bg-amber-400' : 'bg-indigo-500'}`;
+        }
+        return;
+      }
+
+      grid.innerHTML = '';
+      for (let j = 0; j < state.numResources; j++) {
+        const tot = state.total[j];
+        const used = allocSum[j];
+        const av = avail[j];
+        const pct = tot > 0 ? Math.min(100, Math.round((used / tot) * 100)) : 0;
+        const over = av < 0;
+
+        const card = document.createElement('div');
+        card.className = `rounded-xl border p-3 transition ${over ? 'bg-rose-500/10 border-rose-500/40' : 'bg-slate-950/70 border-slate-800'}`;
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 font-mono font-bold text-xs">
+              R${j} (${RESOURCE_LABELS[j]})
+            </span>
+            <div class="flex items-center gap-1.5">
+              <label class="text-[10px] uppercase text-slate-400 font-semibold">Total</label>
+              <input type="number" min="0" max="99" value="${tot}"
+                oninput="onTotalChange(${j}, this.value)"
+                class="w-12 text-center bg-slate-900 border ${over ? 'border-rose-500 text-rose-300' : 'border-slate-700 text-white'} rounded-md py-0.5 text-xs font-mono font-bold focus:outline-none focus:border-indigo-400" />
+            </div>
+          </div>
+          <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+            <span>Alloc: <strong id="res-alloc-${j}" class="font-mono text-slate-200">${used}</strong></span>
+            <span>Avail: <strong id="res-avail-${j}" class="font-mono font-bold ${over ? 'text-rose-400' : 'text-emerald-400'}">${av}</strong></span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+            <div id="res-bar-${j}" class="h-full rounded-full transition-all duration-300 ${over ? 'bg-rose-500' : pct > 80 ? 'bg-amber-400' : 'bg-indigo-500'}" style="width: ${pct}%"></div>
+          </div>
+          <div class="flex justify-between text-[10px] text-slate-500 font-mono mt-1">
+            <span>Utilization</span>
+            <span id="res-pct-${j}">${pct}%</span>
+          </div>
+        `;
+        grid.appendChild(card);
+      }
+    }
+
+    /** 2. Render Allocation, Maximum, Need Matrices + Progress Bars */
+    function renderMatrices(rebuild = true) {
+      const validation = validateState();
+      const errBox = document.getElementById('validation-error-box');
+      const errTxt = document.getElementById('validation-error-text');
+
+      if (!validation.isValid) {
+        errBox.classList.remove('hidden');
+        errTxt.textContent = validation.errors.slice(0, 2).join(' | ');
+      } else {
+        errBox.classList.add('hidden');
+      }
+
+      const need = computeNeed();
+      const m = state.numResources;
+      const n = state.numProcesses;
+
+      // If only updating Need & validation classes without wiping focused input
+      const tbody = document.getElementById('matrix-table-body');
+      if (!rebuild && tbody.children.length === n) {
+        for (let i = 0; i < n; i++) {
+          let rowAlloc = 0, rowMax = 0;
+          for (let j = 0; j < m; j++) {
+            rowAlloc += state.allocation[i][j];
+            rowMax += state.max[i][j];
+            const needCell = document.getElementById(`need-cell-${i}-${j}`);
+            if (needCell) {
+              needCell.textContent = need[i][j];
+              needCell.className = `py-2 px-2 text-center font-semibold ${need[i][j] < 0 ? 'text-rose-400 bg-rose-500/15' : need[i][j] === 0 ? 'text-emerald-400' : 'text-indigo-200'}`;
+            }
+            const aInp = document.getElementById(`alloc-inp-${i}-${j}`);
+            const mInp = document.getElementById(`max-inp-${i}-${j}`);
+            if (aInp) {
+              aInp.className = `w-11 text-center rounded-md py-1 text-xs font-mono border focus:outline-none focus:border-indigo-400 ${
+                validation.invalidCells.has(`alloc-${i}-${j}`) ? 'bg-rose-500/20 border-rose-500 text-rose-200' : 'bg-slate-900 border-slate-700 text-white'
+              }`;
+            }
+            if (mInp) {
+              mInp.className = `w-11 text-center rounded-md py-1 text-xs font-mono border focus:outline-none focus:border-indigo-400 ${
+                validation.invalidCells.has(`max-${i}-${j}`) ? 'bg-rose-500/20 border-rose-500 text-rose-200' : 'bg-slate-900 border-slate-700 text-slate-200'
+              }`;
+            }
+          }
+          const pct = rowMax > 0 ? Math.min(100, Math.round((rowAlloc / rowMax) * 100)) : 100;
+          const pBar = document.getElementById(`proc-prog-bar-${i}`);
+          const pTxt = document.getElementById(`proc-prog-txt-${i}`);
+          if (pBar) pBar.style.width = `${pct}%`;
+          if (pTxt) pTxt.textContent = `${pct}%`;
+        }
+        return;
+      }
+
+      // Full rebuild of table header & body
+      const thead = document.getElementById('matrix-table-head');
+      const resHeaders = Array.from({ length: m }, (_, j) => `<th class="py-1.5 px-2 text-center text-[11px] text-slate-400 font-mono">${RESOURCE_LABELS[j]}</th>`).join('');
+
+      thead.innerHTML = `
+        <tr class="bg-slate-900/95 border-b border-slate-800 text-xs">
+          <th rowspan="2" class="py-2 px-3 text-slate-300 font-bold border-r border-slate-800">Process</th>
+          <th colspan="${m}" class="py-2 px-2 text-center font-bold text-emerald-300 border-r border-slate-800">Allocation</th>
+          <th colspan="${m}" class="py-2 px-2 text-center font-bold text-amber-300 border-r border-slate-800">Maximum</th>
+          <th colspan="${m}" class="py-2 px-2 text-center font-bold text-indigo-300 border-r border-slate-800">Need (Max &minus; Alloc)</th>
+          <th rowspan="2" class="py-2 px-3 text-slate-300 font-bold min-w-[130px]">Alloc / Max</th>
+        </tr>
+        <tr class="bg-slate-900/70 border-b border-slate-800">
+          ${resHeaders}
+          ${resHeaders}
+          ${resHeaders}
+        </tr>
+      `;
+
+      tbody.innerHTML = '';
+      for (let i = 0; i < n; i++) {
+        let rowAlloc = 0, rowMax = 0;
+        let allocCols = '';
+        let maxCols = '';
+        let needCols = '';
+
+        for (let j = 0; j < m; j++) {
+          rowAlloc += state.allocation[i][j];
+          rowMax += state.max[i][j];
+          const aErr = validation.invalidCells.has(`alloc-${i}-${j}`);
+          const mErr = validation.invalidCells.has(`max-${i}-${j}`);
+          const borderR = j === m - 1 ? 'border-r border-slate-800' : '';
+
+          allocCols += `
+            <td class="py-1.5 px-1.5 text-center ${borderR}">
+              <input id="alloc-inp-${i}-${j}" type="number" min="0" max="99" value="${state.allocation[i][j]}"
+                oninput="onMatrixChange('alloc', ${i}, ${j}, this.value)"
+                class="w-11 text-center rounded-md py-1 text-xs font-mono border focus:outline-none focus:border-indigo-400 ${aErr ? 'bg-rose-500/20 border-rose-500 text-rose-200' : 'bg-slate-900 border-slate-700 text-white'}" />
+            </td>`;
+
+          maxCols += `
+            <td class="py-1.5 px-1.5 text-center ${borderR}">
+              <input id="max-inp-${i}-${j}" type="number" min="0" max="99" value="${state.max[i][j]}"
+                oninput="onMatrixChange('max', ${i}, ${j}, this.value)"
+                class="w-11 text-center rounded-md py-1 text-xs font-mono border focus:outline-none focus:border-indigo-400 ${mErr ? 'bg-rose-500/20 border-rose-500 text-rose-200' : 'bg-slate-900 border-slate-700 text-slate-200'}" />
+            </td>`;
+
+          const nv = need[i][j];
+          needCols += `
+            <td id="need-cell-${i}-${j}" class="py-2 px-2 text-center font-semibold ${borderR} ${nv < 0 ? 'text-rose-400 bg-rose-500/15' : nv === 0 ? 'text-emerald-400' : 'text-indigo-200'}">
+              ${nv}
+            </td>`;
+        }
+
+        const pct = rowMax > 0 ? Math.min(100, Math.round((rowAlloc / rowMax) * 100)) : 100;
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-900/50 transition';
+        tr.innerHTML = `
+          <td class="py-2 px-3 font-bold text-white border-r border-slate-800">
+            <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md bg-slate-800 text-indigo-300 text-xs">P${i}</span>
+          </td>
+          ${allocCols}
+          ${maxCols}
+          ${needCols}
+          <td class="py-2 px-3">
+            <div class="flex items-center gap-2">
+              <div class="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden">
+                <div id="proc-prog-bar-${i}" class="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-300" style="width: ${pct}%"></div>
+              </div>
+              <span id="proc-prog-txt-${i}" class="text-[11px] text-slate-400 w-9 text-right">${pct}%</span>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    /** 3. Render Request Form Inputs */
+    function renderRequestForm(rebuild = true) {
+      const sel = document.getElementById('req-process-select');
+      const prevProc = parseInt(sel.value, 10);
+      const validProc = (!Number.isNaN(prevProc) && prevProc < state.numProcesses) ? prevProc : 0;
+
+      if (rebuild || sel.options.length !== state.numProcesses) {
+        sel.innerHTML = '';
+        for (let i = 0; i < state.numProcesses; i++) {
+          const opt = document.createElement('option');
+          opt.value = i;
+          opt.textContent = `Process P${i}`;
+          sel.appendChild(opt);
+        }
+        sel.value = validProc;
+      }
+
+      const vecContainer = document.getElementById('req-vector-inputs');
+      if (rebuild || vecContainer.children.length !== state.numResources) {
+        vecContainer.innerHTML = '';
+        for (let j = 0; j < state.numResources; j++) {
+          const wrap = document.createElement('div');
+          wrap.className = 'flex items-center bg-slate-900 border border-slate-700 rounded-lg overflow-hidden';
+          wrap.innerHTML = `
+            <span class="px-2 py-1.5 text-[11px] font-mono font-bold text-indigo-300 bg-slate-800/80 border-r border-slate-700">${RESOURCE_LABELS[j]}</span>
+            <input id="req-val-${j}" type="number" min="0" max="99" value="0"
+              class="w-11 text-center bg-transparent py-1.5 text-xs font-mono text-white focus:outline-none" />
+          `;
+          vecContainer.appendChild(wrap);
+        }
+      }
+      updateRequestHint();
+    }
+
+    function updateRequestHint() {
+      const proc = parseInt(document.getElementById('req-process-select').value, 10) || 0;
+      if (proc < state.numProcesses) {
+        const need = computeNeed()[proc];
+        document.getElementById('req-need-hint').textContent = formatVec(need);
+      }
+    }
+
+    /** 4. Render Safety Verdict, Flow Diagram & Step-by-Step Trace Table */
+    function renderSafetySection() {
+      const banner = document.getElementById('safety-verdict-banner');
+      const badge = document.getElementById('verdict-badge');
+      const headline = document.getElementById('verdict-headline');
+      const subtext = document.getElementById('verdict-subtext');
+      const meta = document.getElementById('verdict-meta');
+      const flow = document.getElementById('safe-sequence-flow');
+      const tbody = document.getElementById('safety-trace-body');
+
+      if (!lastSafetyResult) {
+        banner.className = 'rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3 bg-rose-500/10 border-rose-500/30';
+        badge.className = 'px-3 py-1 rounded-lg font-mono text-xs font-bold bg-rose-500 text-white';
+        badge.textContent = 'INVALID';
+        headline.textContent = 'Cannot run Safety Algorithm — matrix contains invalid values.';
+        subtext.textContent = 'Resolve red highlighted inputs above.';
+        meta.textContent = '';
+        flow.innerHTML = '<span class="text-xs text-slate-500 font-mono">No execution sequence available.</span>';
+        tbody.innerHTML = '';
+        return;
+      }
+
+      const res = lastSafetyResult;
+      meta.textContent = `${res.iterations} checks • ${res.elapsedMs.toFixed(3)} ms`;
+
+      if (res.isSafe) {
+        banner.className = 'rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3 bg-emerald-500/10 border-emerald-500/30';
+        badge.className = 'px-3 py-1 rounded-lg font-mono text-xs font-bold bg-emerald-500 text-slate-950';
+        badge.textContent = 'SAFE STATE';
+        headline.textContent = 'Deadlock-free execution guaranteed. Safe sequence found:';
+        subtext.textContent = res.safeSequence.map(p => `P${p}`).join('  →  ');
+      } else {
+        banner.className = 'rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3 bg-rose-500/10 border-rose-500/40';
+        badge.className = 'px-3 py-1 rounded-lg font-mono text-xs font-bold bg-rose-500 text-white';
+        badge.textContent = 'UNSAFE STATE';
+        headline.textContent = 'No complete safe sequence exists — Deadlock Risk Detected!';
+        subtext.textContent = `Stuck Processes (Need > Work): ${res.stuckProcesses.map(p => `P${p}`).join(', ')}`;
+      }
+
+      // Render Visual Safe Sequence Flow Diagram
+      flow.innerHTML = '';
+      if (res.safeSequence.length === 0) {
+        flow.innerHTML = `<span class="text-xs font-mono text-rose-400">No process can satisfy Need ≤ Available ${formatVec(res.initialAvailable)}.</span>`;
+      } else {
+        res.safeSequence.forEach((p, idx) => {
+          const node = document.createElement('div');
+          node.className = 'seq-flow-node flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 font-mono text-xs font-bold transition-all';
+          node.innerHTML = `
+            <span class="w-5 h-5 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-[10px]">${idx + 1}</span>
+            <span>P${p}</span>
+          `;
+          flow.appendChild(node);
+
+          if (idx < res.safeSequence.length - 1) {
+            const arrow = document.createElement('span');
+            arrow.className = 'text-slate-500 font-bold text-sm';
+            arrow.textContent = '→';
+            flow.appendChild(arrow);
+          }
+        });
+
+        // Show stuck processes in rose if partial sequence
+        if (!res.isSafe && res.stuckProcesses.length > 0) {
+          const sep = document.createElement('span');
+          sep.className = 'text-rose-500 font-mono text-xs px-2';
+          sep.textContent = '✕ BLOCKED:';
+          flow.appendChild(sep);
+
+          res.stuckProcesses.forEach(p => {
+            const node = document.createElement('div');
+            node.className = 'px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 font-mono text-xs font-bold';
+            node.textContent = `P${p}`;
+            flow.appendChild(node);
+          });
+        }
+      }
+
+      // Render Step-by-Step Trace Table
+      tbody.innerHTML = '';
+      if (res.trace.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-rose-400">0 processes could be executed. Initial Available = ${formatVec(res.initialAvailable)}</td></tr>`;
+      } else {
+        res.trace.forEach(step => {
+          const tr = document.createElement('tr');
+          tr.className = 'trace-row hover:bg-slate-900/60 transition';
+          tr.innerHTML = `
+            <td class="py-2 px-3 text-slate-400">#${step.step}</td>
+            <td class="py-2 px-3 font-bold text-indigo-300">P${step.process}</td>
+            <td class="py-2 px-3 text-slate-300">${formatVec(step.workBefore)}</td>
+            <td class="py-2 px-3 text-amber-300">${formatVec(step.need)}</td>
+            <td class="py-2 px-3"><span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px]">TRUE (${formatVec(step.need)} &le; ${formatVec(step.workBefore)})</span></td>
+            <td class="py-2 px-3 text-slate-300">+ ${formatVec(step.allocation)}</td>
+            <td class="py-2 px-3 font-bold text-emerald-300">${formatVec(step.workAfter)}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+    }
+
+    /** 5. Render Performance Analytics & SVG Bar Chart */
+    function renderPerformance() {
+      document.getElementById('perf-total-checks').textContent = perfStats.totalChecks;
+      document.getElementById('perf-last-iters').textContent = perfStats.lastIterations;
+      document.getElementById('perf-granted').textContent = perfStats.requestsGranted;
+      document.getElementById('perf-denied').textContent = perfStats.requestsDenied;
+
+      const totalReqs = perfStats.requestsGranted + perfStats.requestsDenied;
+      const rateEl = document.getElementById('perf-accept-rate');
+      if (totalReqs === 0) {
+        rateEl.textContent = '—';
+      } else {
+        const rate = Math.round((perfStats.requestsGranted / totalReqs) * 100);
+        rateEl.textContent = `${rate}%`;
+      }
+
+      document.getElementById('perf-last-time').textContent = `${perfStats.lastTimeMs.toFixed(3)} ms`;
+      const avg = perfStats.totalChecks > 0 ? (perfStats.totalTimeMs / perfStats.totalChecks) : 0;
+      document.getElementById('perf-avg-time').textContent = `${avg.toFixed(3)} ms`;
+
+      const m = state.numResources;
+      const n = state.numProcesses;
+      const ops = m * n * n;
+      document.getElementById('perf-complexity').textContent = `${ops} ops`;
+      document.getElementById('perf-complexity-formula').textContent = `m=${m}, n=${n} (${m} × ${n}²)`;
+
+      // Render SVG Bar Chart
+      const svg = document.getElementById('perf-svg-chart');
+      const data = perfStats.recentTimings;
+      if (data.length === 0) {
+        svg.innerHTML = '';
+        return;
+      }
+
+      const maxMs = Math.max(...data.map(d => d.ms), 0.01);
+      document.getElementById('chart-max-label').textContent = `Max: ${maxMs.toFixed(3)}ms`;
+
+      const slotWidth = 360 / 15;
+      const barWidth = slotWidth - 6;
+      let barsHtml = `
+        <line x1="0" y1="95" x2="360" y2="95" stroke="#1e293b" stroke-width="1" />
+        <line x1="0" y1="50" x2="360" y2="50" stroke="#1e293b" stroke-dasharray="3 3" stroke-width="1" />
+      `;
+
+      data.forEach((d, idx) => {
+        const h = Math.max(6, (d.ms / maxMs) * 85);
+        const x = idx * slotWidth + 3;
+        const y = 95 - h;
+        const fill = d.safe ? '#10b981' : '#f43f5e';
+        barsHtml += `
+          <rect x="${x}" y="${y}" width="${barWidth}" height="${h}" rx="3" fill="${fill}" opacity="0.85">
+            <title>Check #${perfStats.totalChecks - data.length + idx + 1}: ${d.ms.toFixed(3)} ms (${d.safe ? 'SAFE' : 'UNSAFE'})</title>
+          </rect>
+        `;
+      });
+      svg.innerHTML = barsHtml;
+    }
+
+    /** 6. Render Timestamped Event Log */
+    function renderEventLog() {
+      const list = document.getElementById('event-log-list');
+      const filtered = currentLogFilter === 'ALL'
+        ? eventLog
+        : eventLog.filter(e => e.category === currentLogFilter);
+
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="text-center text-slate-500 py-10">No log entries matching filter "${currentLogFilter}".</div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(e => {
+        const badgeCls = e.category === 'SAFE'
+          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+          : e.category === 'UNSAFE'
+            ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+            : 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+
+        return `
+          <div class="rounded-xl border border-slate-800/80 bg-slate-950/60 p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:border-slate-700 transition">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-slate-500">[${e.time}]</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-indigo-300 font-bold">${e.process}</span>
+              ${e.request !== '—' ? `<span class="text-slate-300">Req ${e.request}</span>` : ''}
+              <span class="px-2 py-0.5 rounded border text-[11px] font-semibold ${badgeCls}">${e.outcome}</span>
+            </div>
+            <div class="text-[11px] text-slate-400 sm:text-right">${e.details}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // INITIALIZATION ON PAGE LOAD
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadPreset('classic');
+    });
+  </script>
+</body>
+</html>
